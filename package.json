@@ -2,6 +2,7 @@
   "name": "khufiya",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.4.4",
   "scripts": {
     "fetch-pc-stats": "bun scripts/fetch-privacy-coin-stats.js"
   },
