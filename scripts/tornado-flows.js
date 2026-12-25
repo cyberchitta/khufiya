@@ -1,5 +1,5 @@
 import { promises as fs } from 'fs';
-import { hex, makeRpc, scanLogs, readCache as readEventCache } from './evm-logs.js';
+import { ETHEREUM_LOG_SPAN, hex, makeRpc, scanLogs, readCache as readEventCache } from './evm-logs.js';
 
 // Tornado Cash stablecoin turnover, read from the chain — replaces Dune query
 // 7714895. Per-month gross turnover = deposits + withdrawals, in token units
@@ -31,7 +31,6 @@ const DEPOSIT = '0xa945e51eec50ab98c161376f0db4cf2aeba3ec92755fe2fcd388bdbbb80ff
 const WITHDRAWAL = '0xe9e508bad6d4c3227e881ca19068f099da81b5164dd6d62b2eaf1e8bc6c34931';
 
 const SCAN_FROM = 8_900_000; // before the first ERC20 instance (Dec 2019)
-const LOG_SPAN = 2_000_000; // the public gateway's getLogs cap
 const CONFIRMATIONS = 64;
 
 // instance -> [token, denomination in whole token units]. Denominations are
@@ -81,7 +80,8 @@ export async function writeCache(file, cache) {
 }
 
 // Extend `cache` through the current head, returning it. Only new blocks are
-// scanned, so a refresh costs a handful of calls.
+// scanned.
+// contract: evm-logs.test.js "Ethereum readers"
 export async function scanFlows(cache) {
   const head = parseInt(await rpc('eth_blockNumber', []), 16) - CONFIRMATIONS;
   if (cache.scannedThrough >= head) return cache;
@@ -90,7 +90,7 @@ export async function scanFlows(cache) {
     { address: Object.keys(INSTANCES), topics: [[DEPOSIT, WITHDRAWAL]] },
     cache.scannedThrough + 1,
     head,
-    { span: LOG_SPAN, concurrency: 2 }
+    { span: ETHEREUM_LOG_SPAN, concurrency: 2 }
   );
   const events = logs.map(toEvent).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return { scannedThrough: head, events: [...cache.events, ...events] };

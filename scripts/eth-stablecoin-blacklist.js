@@ -1,4 +1,4 @@
-import { blockTimes, hex, makeRpc, scanLogs, readCache as readEventCache, writeCache } from './evm-logs.js';
+import { blockTimes, ETHEREUM_LOG_SPAN, hex, makeRpc, scanLogs, readCache as readEventCache, writeCache } from './evm-logs.js';
 
 // The Ethereum stablecoin blacklist, read from the chain — replaces Dune
 // queries 7714982 (monthly new blacklisted addresses) and 7714984 (frozen
@@ -18,13 +18,12 @@ import { blockTimes, hex, makeRpc, scanLogs, readCache as readEventCache, writeC
 // a refresh scans only blocks past `scannedThrough`, and a reader can recount
 // every number from the events without re-scanning.
 
-// Keyless public gateway: 2M-block getLogs ranges and archive eth_call. Any
-// other endpoint works via ETH_RPC_URL (narrower ranges are split on error).
+// Keyless public gateway: narrow getLogs ranges but archive eth_call. Any
+// other endpoint works via ETH_RPC_URL (ranges it rejects are split on error).
 const rpc = makeRpc(process.env.ETH_RPC_URL || 'https://gateway.tenderly.co/public/mainnet');
 const MULTICALL3 = '0xca11bde05977b3631167028862be2a173976ca11';
 const CONFIRMATIONS = 64;
 const SCAN_FROM = 4_634_748; // USDT deployment; USDC came later
-const LOG_SPAN = 2_000_000;
 
 const TOKENS = {
   usdc: {
@@ -70,12 +69,13 @@ async function withTimes(events) {
 }
 
 // Extend the cached event history through `toBlock`. Pure: returns a new cache.
+// contract: evm-logs.test.js "Ethereum readers"
 export async function scanEvents(cache, toBlock) {
   const filter = {
     address: Object.values(TOKENS).map((t) => t.contract),
     topics: [Object.values(TOKENS).flatMap((t) => [t.add, t.remove])],
   };
-  const logs = await scanLogs(rpc, filter, cache.scannedThrough + 1, toBlock, { span: LOG_SPAN });
+  const logs = await scanLogs(rpc, filter, cache.scannedThrough + 1, toBlock, { span: ETHEREUM_LOG_SPAN, concurrency: 2 });
   const events = [...cache.events, ...logs.map(toEvent)].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return { scannedThrough: Math.max(cache.scannedThrough, toBlock), events: await withTimes(events) };
 }

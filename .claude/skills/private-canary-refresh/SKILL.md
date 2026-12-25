@@ -252,6 +252,10 @@ the old one.
 
 ## Adding or editing a source / query
 
+- **After changing a reader:** `bun test`. Tenderly's keyless limits (range per
+  request, requests in flight) are constants in `evm-logs.js` and
+  `base-usdc-freezes.js`; when a scan slows down or fails on 429, measure them
+  again first.
 - **Non-Dune source:** add a `fetch*` + a `safe(...)` entry in the Promise.all,
   a write/`carryForward` block, and a row to the Sources table above.
 - **On-chain reader:** add a `scripts/<name>.js` exporting `fetch<Name>(cacheFile)`

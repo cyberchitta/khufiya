@@ -4,7 +4,8 @@
   "type": "module",
   "packageManager": "bun@1.4.4",
   "scripts": {
-    "fetch-pc-stats": "bun scripts/fetch-privacy-coin-stats.js"
+    "fetch-pc-stats": "bun scripts/fetch-privacy-coin-stats.js",
+    "test": "bun test"
   },
   "dependencies": {
     "gray-matter": "^4.0.3"

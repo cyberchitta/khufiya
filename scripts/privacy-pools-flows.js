@@ -1,5 +1,5 @@
 import { promises as fs } from 'fs';
-import { makeRpc, scanLogs, readCache as readEventCache } from './evm-logs.js';
+import { ETHEREUM_LOG_SPAN, makeRpc, scanLogs, readCache as readEventCache } from './evm-logs.js';
 
 // Privacy Pools (0xbow) stablecoin turnover, read from the chain — replaces
 // Dune query 7714910. Per-month gross turnover = stablecoin transfers in + out
@@ -19,7 +19,6 @@ const rpc = makeRpc(process.env.ETH_RPC_URL || 'https://gateway.tenderly.co/publ
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
 const SCAN_FROM = 21_900_000; // ~2025-03, before PP's first stablecoin flow
-const LOG_SPAN = 2_000_000;
 const CONFIRMATIONS = 64;
 
 const STABLECOINS = {
@@ -69,6 +68,7 @@ export async function writeCache(file, cache) {
   );
 }
 
+// contract: evm-logs.test.js "Ethereum readers"
 export async function scanFlows(cache) {
   const head = parseInt(await rpc('eth_blockNumber', []), 16) - CONFIRMATIONS;
   if (cache.scannedThrough >= head) return cache;
@@ -79,8 +79,8 @@ export async function scanFlows(cache) {
   // between two PP contracts matches both, so they are deduped on (block, index)
   // — Dune's single OR counted such a row once too.
   const [inbound, outbound] = await Promise.all([
-    scanLogs(rpc, { address: tokens, topics: [TRANSFER, null, parties] }, from, head, { span: LOG_SPAN, concurrency: 2 }),
-    scanLogs(rpc, { address: tokens, topics: [TRANSFER, parties] }, from, head, { span: LOG_SPAN, concurrency: 2 }),
+    scanLogs(rpc, { address: tokens, topics: [TRANSFER, null, parties] }, from, head, { span: ETHEREUM_LOG_SPAN, concurrency: 2 }),
+    scanLogs(rpc, { address: tokens, topics: [TRANSFER, parties] }, from, head, { span: ETHEREUM_LOG_SPAN, concurrency: 2 }),
   ]);
   const unique = new Map();
   for (const log of [...inbound, ...outbound]) unique.set(`${log.blockNumber}:${log.logIndex}`, log);

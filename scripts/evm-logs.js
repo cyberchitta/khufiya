@@ -7,18 +7,48 @@ import { promises as fs } from 'fs';
 
 export const hex = (n) => '0x' + n.toString(16);
 
+// Tenderly's cap per eth_getLogs on Ethereum without a key (measured 2026-12-25).
+export const ETHEREUM_LOG_SPAN = 1_500;
+
+// Requests in flight per host, across every reader: a refresh runs them all at
+// once, and Tenderly was refusing requests at 4 in flight on Ethereum beside a
+// Base scan's 2 (measured 2026-12-25). A host not listed is not limited.
+const IN_FLIGHT = { 'gateway.tenderly.co': 3 };
+
+function limiter(limit) {
+  let active = 0;
+  const waiting = [];
+  return async (task) => {
+    if (active < limit) active++;
+    else await new Promise((resolve) => waiting.push(resolve));
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next(); // hands over the slot, so `active` is unchanged
+      else active--;
+    }
+  };
+}
+
+const limiters = new Map(Object.entries(IN_FLIGHT).map(([host, limit]) => [host, limiter(limit)]));
+
+// contract: evm-logs.test.js "makeRpc"
 export function makeRpc(url) {
+  const limited = limiters.get(new URL(url).host) ?? ((task) => task());
   const rpc = async function rpc(method, params) {
     for (let attempt = 0; ; attempt++) {
       try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-          signal: AbortSignal.timeout(60000),
+        const body = await limited(async () => {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+            signal: AbortSignal.timeout(60000),
+          });
+          if (!res.ok) throw new Error(`${method} returned ${res.status}`);
+          return res.json();
         });
-        if (!res.ok) throw new Error(`${method} returned ${res.status}`);
-        const body = await res.json();
         if (body.error) {
           throw Object.assign(new Error(`${method}: ${JSON.stringify(body.error).slice(0, 160)}`), { rpc: true });
         }
@@ -71,23 +101,20 @@ async function getLogs(rpc, filter, fromBlock, toBlock) {
 }
 
 // All logs matching `filter` in [fromBlock, toBlock], in chain order. Ranges of
-// `span` blocks run `concurrency` at a time per endpoint (`rpc` may be a list,
-// shared round-robin); any failure fails the whole scan, so a partial result is
-// never mistaken for a complete one.
+// `span` blocks run `concurrency` at a time; any failure fails the whole scan, so
+// a partial result is never mistaken for a complete one.
 export async function scanLogs(rpc, filter, fromBlock, toBlock, { span, concurrency = 1 }) {
-  const rpcs = [rpc].flat();
   const ranges = [];
   for (let from = fromBlock; from <= toBlock; from += span) ranges.push([from, Math.min(from + span - 1, toBlock)]);
   const results = new Array(ranges.length);
   let next = 0;
-  const worker = async (endpoint) => {
+  const worker = async () => {
     while (next < ranges.length) {
       const i = next++;
-      results[i] = await getLogs(endpoint, filter, ...ranges[i]);
+      results[i] = await getLogs(rpc, filter, ...ranges[i]);
     }
   };
-  const workers = Array.from({ length: Math.min(concurrency * rpcs.length, ranges.length) }, (_, k) => worker(rpcs[k % rpcs.length]));
-  await Promise.all(workers);
+  await Promise.all(Array.from({ length: Math.min(concurrency, ranges.length) }, worker));
   return results.flat().filter((log) => !log.removed);
 }
 

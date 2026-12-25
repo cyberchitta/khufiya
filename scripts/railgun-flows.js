@@ -1,5 +1,5 @@
 import { promises as fs } from 'fs';
-import { makeRpc, scanLogs } from './evm-logs.js';
+import { ETHEREUM_LOG_SPAN, makeRpc, scanLogs } from './evm-logs.js';
 
 // Railgun stablecoin turnover, read from the chains — replaces Dune query
 // 7714782. Per-month gross turnover = stablecoin transfers in + out of the
@@ -45,7 +45,7 @@ const CHAINS = {
   ethereum: {
     url: 'https://gateway.tenderly.co/public/mainnet',
     contract: '0xfa7093cdd9ee6932b4eb2c9e1cde7ce00b1fa4b9',
-    span: 1_500,
+    span: ETHEREUM_LOG_SPAN,
     concurrency: 2,
     tokens: {
       '0x6b175474e89094c44da98b954eedeac495271d0f': 18, // DAI
