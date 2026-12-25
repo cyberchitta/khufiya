@@ -1,5 +1,5 @@
 {
-  "source": "UPI: NPCI monthly transaction volume (India Data Portal CKAN datastore for 2016-04..2023-08; NPCI monthly press releases via Business Standard / newsonair / Tribune / ANI for the tail). Visa: quarterly total processed transactions, SEC 8-K earnings releases (Form 8-K Exhibit 99.1, CIK 1403161, mirrored at investor.visa.com).",
+  "source": "UPI: NPCI monthly transaction volume (India Data Portal CKAN datastore for 2016-04..2023-08; NPCI monthly press releases via Business Standard / newsonair / Tribune / ANI / Entrackr for the tail). Visa: quarterly total processed transactions, SEC 8-K earnings releases (Form 8-K Exhibit 99.1, CIK 1403161, mirrored at investor.visa.com). Quarter ended 2026-09-30: 74.2 billion, https://www.sec.gov/Archives/edgar/data/1403161/000140316126000126/q42026earningsrelease.htm",
   "note": "Hand-maintained seed, NOT auto-fetched: Visa publishes only quarterly and NPCI's page has no clean public data URL. Charted as per-day rates (period total / days in period). UPI keys are YYYY-MM (monthly count of transactions); Visa keys are the YYYY-MM-DD fiscal-quarter end (total processed transactions for that quarter). To advance: append the new month/quarter here, then rerun `bun run fetch-pc-stats` to copy it into the dated folder. See the private-canary-refresh skill.",
   "upi": {
     "unit": "monthly transaction count",
@@ -15,7 +15,7 @@
       ["2023-01", 8036890000], ["2023-02", 7534760000], ["2023-03", 8685300000], ["2023-04", 8898140000], ["2023-05", 9415190000], ["2023-06", 9335060000], ["2023-07", 9964610000], ["2023-08", 10586020000], ["2023-09", 10555000000], ["2023-10", 11408000000], ["2023-11", 11235000000], ["2023-12", 12020000000],
       ["2024-01", 12203000000], ["2024-02", 12103000000], ["2024-03", 13440000000], ["2024-04", 13304000000], ["2024-05", 14036000000], ["2024-06", 13885000000], ["2024-07", 14436000000], ["2024-08", 14963000000], ["2024-09", 15040000000], ["2024-10", 16580000000], ["2024-11", 15480000000], ["2024-12", 16730000000],
       ["2025-01", 16990000000], ["2025-02", 16100000000], ["2025-03", 18300000000], ["2025-04", 17890000000], ["2025-05", 18680000000], ["2025-06", 18390000000], ["2025-07", 19470000000], ["2025-08", 20010000000], ["2025-09", 19630000000], ["2025-10", 20700000000], ["2025-11", 20470000000], ["2025-12", 21630000000],
-      ["2026-01", 21703440000], ["2026-02", 20394180000], ["2026-03", 22640000000], ["2026-04", 22350000000], ["2026-05", 23200000000], ["2026-06", 22720000000], ["2026-07", 23660000000], ["2026-08", 24510000000]
+      ["2026-01", 21703440000], ["2026-02", 20394180000], ["2026-03", 22640000000], ["2026-04", 22350000000], ["2026-05", 23200000000], ["2026-06", 22720000000], ["2026-07", 23660000000], ["2026-08", 24510000000], ["2026-09", 24070000000], ["2026-10", 25470000000], ["2026-11", 24720000000]
     ]
   },
   "visa": {
@@ -31,7 +31,7 @@
       ["2023-03-31", 50100000000], ["2023-06-30", 54000000000], ["2023-09-30", 56000000000], ["2023-12-31", 57500000000],
       ["2024-03-31", 55500000000], ["2024-06-30", 59300000000], ["2024-09-30", 61500000000], ["2024-12-31", 63800000000],
       ["2025-03-31", 60700000000], ["2025-06-30", 65400000000], ["2025-09-30", 67700000000], ["2025-12-31", 69400000000],
-      ["2026-03-31", 66100000000], ["2026-06-30", 71700000000]
+      ["2026-03-31", 66100000000], ["2026-06-30", 71700000000], ["2026-09-30", 74200000000]
     ]
   }
 }
