@@ -17,9 +17,10 @@ the pointer the site builds from. The series, and where each comes from:
   ([x402scan](https://github.com/Merit-Systems/x402scan)), plus the distance
   below the all-time trailing-30-day peak, computed here on one window.
 - **Monero** transactions and fees, **Zcash** shielded supply and shielded
-  transactions across all four pools (Blockchair, bitinfocharts, ZecHub).
+  transactions across all four pools (public Monero nodes, Blockchair, Coin
+  Metrics, ZecHub).
 - **USDT / USDC** transaction counts (Coin Metrics community API).
-- **Prices, market caps, privacy-protocol TVL** (CoinGecko, bitinfocharts,
+- **Prices, market caps, privacy-protocol TVL** (CoinGecko, Coin Metrics,
   DefiLlama).
 - **Privacy-layer stablecoin turnover**: Railgun on Ethereum, Polygon and
   Arbitrum; Tornado Cash and Privacy Pools on Ethereum. Read from the chains'

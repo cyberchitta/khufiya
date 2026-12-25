@@ -35,15 +35,17 @@ import { makeRpc, scanLogs } from './evm-logs.js';
 // ~195h for a single pass. So a quoted Railgun figure is three-chain scope;
 // phrase it honestly.
 //
-// The three remaining chains take wide getLogs ranges on Tenderly's public
-// gateways and return blockTimestamp on the logs, so full history is cheap —
-// which is why this reads the whole series rather than splicing a suffix onto
+// Of the three remaining chains, Polygon takes wide getLogs ranges on Tenderly's
+// public gateway, Arbitrum takes 1M-block ranges on its own endpoint, and
+// Ethereum is held to 1,500 blocks a query without a key, so a reseed is slow
+// and a refresh is not. All three serve their full history, which is why this
+// reads the whole series rather than splicing a suffix onto
 // a cached prefix (owner decision, 2026-09-16; see scanFrom below).
 const CHAINS = {
   ethereum: {
     url: 'https://gateway.tenderly.co/public/mainnet',
     contract: '0xfa7093cdd9ee6932b4eb2c9e1cde7ce00b1fa4b9',
-    span: 2_000_000,
+    span: 1_500,
     concurrency: 2,
     tokens: {
       '0x6b175474e89094c44da98b954eedeac495271d0f': 18, // DAI
@@ -64,9 +66,9 @@ const CHAINS = {
     },
   },
   arbitrum: {
-    url: 'https://gateway.tenderly.co/public/arbitrum',
+    url: 'https://arb1.arbitrum.io/rpc',
     contract: '0xfa7093cdd9ee6932b4eb2c9e1cde7ce00b1fa4b9',
-    span: 5_000_000,
+    span: 1_000_000,
     concurrency: 2,
     tokens: {
       '0xaf88d065e77c8cc2239327c5edb3a432268e5831': 6, // USDC (native)
@@ -140,9 +142,10 @@ export async function scanChain(cache, chain, scanFrom = SCAN_FROM[chain]) {
   const unique = new Map();
   for (const log of [...inbound, ...outbound]) unique.set(`${log.blockNumber}:${log.logIndex}`, log);
 
-  // Tenderly returns blockTimestamp on the logs. An endpoint that does not
-  // would silently misdate an event, so a missing one is fetched, never guessed.
-  const missing = [...new Set([...unique.values()].filter((l) => !l.blockTimestamp).map((l) => parseInt(l.blockNumber, 16)))];
+  // Tenderly returns blockTimestamp on the logs; Arbitrum's own endpoint returns
+  // 0x0. Either would silently misdate an event, so a missing or zero one is
+  // fetched, never guessed.
+  const missing = [...new Set([...unique.values()].filter((l) => !Number(l.blockTimestamp ?? 0)).map((l) => parseInt(l.blockNumber, 16)))];
   const times = new Map();
   let next = 0;
   await Promise.all(
@@ -169,7 +172,7 @@ export async function scanChain(cache, chain, scanFrom = SCAN_FROM[chain]) {
       return [
         block,
         parseInt(log.logIndex, 16),
-        log.blockTimestamp ? parseInt(log.blockTimestamp, 16) : times.get(block),
+        Number(log.blockTimestamp ?? 0) || times.get(block),
         indexOf(log.address.toLowerCase()),
         BigInt(log.data.slice(0, 66)).toString(),
       ];

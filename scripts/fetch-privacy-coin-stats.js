@@ -8,6 +8,7 @@ import { fetchBaseFreezes } from './base-usdc-freezes.js';
 import { fetchTornadoFlows } from './tornado-flows.js';
 import { fetchPrivacyPoolsFlows } from './privacy-pools-flows.js';
 import { fetchRailgunFlows } from './railgun-flows.js';
+import { fetchHistories, MARKET_SOURCE, MONERO_SOURCE } from './coinmetrics-history.js';
 import { x402PeakStats } from './x402-peak.js';
 
 // Fetches the tracked statistics for the privacy-coins-ai-money prediction
@@ -32,13 +33,14 @@ import { x402PeakStats } from './x402-peak.js';
 //   x402-series.json      full daily x402 tx/volume/buyers/sellers history
 //                         (x402scan tRPC public.stats.bucketed)
 //   monero-tx-series.json full daily tx-count + avg-fee-USD history
-//                         (bitinfocharts scrape — fragile, unofficial; amounts
+//                         (tx from public Monero nodes, fees from Coin Metrics,
+//                         on top of bitinfocharts history held to 2026-09-15;
+//                         see coinmetrics-history.js; amounts
 //                         are hidden by design, tx count and fees are the
 //                         public on-chain activity proxies)
 //   market-series.json    full daily price history for XMR/ZEC + market-cap
-//                         history for XMR only (bitinfocharts scrape;
-//                         CoinGecko's public API caps history at 365 days).
-//                         ZEC market cap is NOT here — see fetchMarketSeries.
+//                         history for XMR only (Coin Metrics, on the same held history).
+//                         ZEC market cap is NOT here: the page charts none.
 //   stablecoin-series.json
 //                         full daily USDT/USDC tx-count history (Coin Metrics
 //                         community API) — the transparent-stablecoin rail is
@@ -98,9 +100,6 @@ const PRIVACY_DIR = path.join(SITE_DIR, 'src', 'assets', 'data', 'privacy-coins'
 const RAW_DIR = path.join(PRIVACY_DIR, 'raw');
 const POINTER_FILE = path.join(SITE_DIR, 'src', '_data', 'pcStats.json');
 const ARTICLE_FILE = path.join(SITE_DIR, 'src', 'articles', 'private-canary.md');
-
-const BROWSER_UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 
 async function fetchText(url, headers = {}) {
   const res = await fetch(url, {
@@ -308,52 +307,17 @@ async function fetchOnchainPrivacyTvl() {
   return series;
 }
 
-// --- bitinfocharts Monero series (scrape; data embedded in page JS) ---
+// --- Monero tx/fees, XMR/ZEC price, XMR market cap, BTC tx/day ---
+// Held history (from bitinfocharts, to 2026-09-15) extended daily from public
+// Monero nodes (tx) and Coin Metrics (the rest). There is no ZEC market cap here
+// because the page charts none.
 
-async function fetchBitinfochartsSeries(page) {
-  const html = await fetchText(`https://bitinfocharts.com/comparison/${page}.html`, {
-    'User-Agent': BROWSER_UA,
-  });
-  const pairs = [...html.matchAll(/\[new Date\("(\d{4})\/(\d{2})\/(\d{2})"\),(\d+(?:\.\d+)?)\]/g)];
-  if (pairs.length < 1000) throw new Error(`parsed only ${pairs.length} points — page layout changed?`);
-  const today = new Date().toISOString().slice(0, 10);
-  return pairs
-    .map(([, yyyy, mm, dd, value]) => [`${yyyy}-${mm}-${dd}`, parseFloat(value)])
-    .filter((row) => row[0] !== today); // intraday current-day point breaks immutability
-}
-
-async function fetchMoneroSeries() {
-  const txPerDay = await fetchBitinfochartsSeries('monero-transactions');
-  // Fees are public on-chain even though amounts are hidden; average fee per
-  // tx in USD. Total fees/day ≈ avgFeeUsd × txPerDay. Optional: tx series
-  // still ships if the fee page breaks.
-  let avgFeeUsd = null;
-  try {
-    avgFeeUsd = await fetchBitinfochartsSeries('monero-transactionfees');
-  } catch (error) {
-    console.warn(`[warn] monero fee series: ${error.message}`);
-  }
-  return { txPerDay, avgFeeUsd };
-}
-
-// Full-history daily price + market cap, plus BTC tx/day as the transparent
-// crypto baseline. CoinGecko's public API caps market_chart at 365 days, so
-// this rides the bitinfocharts scrape instead.
-async function fetchMarketSeries() {
-  const series = {};
-  for (const id of ['monero', 'zcash']) {
-    series[id] = { priceUsd: await fetchBitinfochartsSeries(`${id}-price`) };
-  }
-  // Market-cap history is Monero-only on purpose. The zcash-marketcap page
-  // stopped updating 2026-07-18 and the breakage was invisible for two months
-  // because nothing read the field — and, checked 2026-09-16, THE PAGE SHOWS NO
-  // ZEC MARKET CAP AT ALL: the only market-cap series charted is xmrMcap (see
-  // derive-pc-series.js), and ZEC market cap appears on the page once, as prose
-  // in a 2025 timeline entry. Dropped rather than repaired — one fewer fragile
-  // scrape. (XMR market cap IS charted, so its page stays.)
-  series.monero.marketCapUsd = await fetchBitinfochartsSeries('monero-marketcap');
-  series.bitcoinTxPerDay = await fetchBitinfochartsSeries('bitcoin-transactions');
-  return series;
+async function fetchDailyHistories(prevFolder) {
+  const [monero, market] = await Promise.all(
+    ['monero-tx-series.json', 'market-series.json'].map((file) => readExisting(prevFolder, file, null))
+  );
+  if (!monero || !market) throw new Error(`no history in ${prevFolder} to extend`);
+  return fetchHistories(fetchJson, monero, market);
 }
 
 // Normalize a month value ("2026-03-01 00:00:00.000 UTC" or "2026-03-01") to a
@@ -463,8 +427,7 @@ async function main() {
     zcashChain,
     market,
     zcashSeries,
-    moneroSeries,
-    marketSeries,
+    dailyHistories,
     stablecoinSeries,
     onchainPrivacyTvl,
     railgunFlows,
@@ -481,8 +444,7 @@ async function main() {
     safe('blockchair zcash', () => fetchBlockchairStats('zcash')),
     safe('coingecko', fetchCoinGecko),
     safe('zechub series', fetchZcashSeries),
-    safe('bitinfocharts monero', fetchMoneroSeries),
-    safe('bitinfocharts market history', fetchMarketSeries),
+    safe('coinmetrics monero, prices and bitcoin tx', () => fetchDailyHistories(prevFolder)),
     safe('coinmetrics stablecoin tx', fetchStablecoinSeries),
     safe('defillama privacy protocols', fetchOnchainPrivacyTvl),
     safe('railgun turnover (on-chain, eth+polygon+arbitrum)', () => fetchRailgunFlows(RAILGUN_FLOWS_CACHE)),
@@ -492,6 +454,9 @@ async function main() {
     safe('ethereum blacklist counts + frozen value (on-chain)', () => fetchEthBlacklist(ETH_BLACKLIST_CACHE)),
     safe('tron usdt blacklist (trongrid)', () => fetchTronUsdtBlacklist(TRON_BLACKLIST_CACHE)),
   ]);
+
+  const moneroSeries = dailyHistories?.monero;
+  const marketSeries = dailyHistories?.market;
 
   if (x402Series) {
     await writeData(folder, 'x402-series.json', {
@@ -514,7 +479,7 @@ async function main() {
   }
   if (moneroSeries) {
     await writeData(folder, 'monero-tx-series.json', {
-      source: 'https://bitinfocharts.com/comparison/monero-{transactions,transactionfees}.html',
+      source: MONERO_SOURCE,
       fetchedAt: now,
       txPerDay: moneroSeries.txPerDay,
       avgFeeUsd: moneroSeries.avgFeeUsd,
@@ -533,8 +498,7 @@ async function main() {
   }
   if (marketSeries) {
     await writeData(folder, 'market-series.json', {
-      source:
-        'https://bitinfocharts.com/comparison/{monero,zcash}-price.html + monero-marketcap.html + bitcoin-transactions.html',
+      source: MARKET_SOURCE,
       fetchedAt: now,
       ...marketSeries,
     });
